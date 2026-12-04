@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getNewsDays } from "@/lib/content";
-import { isConfigured, sendNewsletterAlert } from "@/lib/newsletter";
+import {
+  isConfigured,
+  pruneInactiveContacts,
+  sendNewsletterAlert,
+} from "@/lib/newsletter";
 
 /**
  * Daily newsletter sender. Callers: the local 06:30 Claude task, the GitHub
@@ -254,6 +258,18 @@ export async function GET(req: NextRequest) {
       }),
     });
     return NextResponse.json({ ok: res.ok, test: true });
+  }
+
+  // Free the contact quota before anything is sent: Resend refuses the
+  // broadcast when unconfirmed and unsubscribed contacts have filled it.
+  // Never let the cleanup itself cost the day's send.
+  try {
+    const { pruned, failed } = await pruneInactiveContacts();
+    if (pruned || failed) {
+      console.log(`[newsletter] pruned ${pruned} inactive contacts, ${failed} failed`);
+    }
+  } catch (err) {
+    console.error("[newsletter] prune failed:", err);
   }
 
   // 2. Idempotency: one named broadcast per Copenhagen day. A broadcast that

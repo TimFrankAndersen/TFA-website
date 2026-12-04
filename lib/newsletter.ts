@@ -62,13 +62,68 @@ export async function addPendingContact(email: string) {
   });
 }
 
-/** Flips a confirmed contact to subscribed. */
+/**
+ * Flips a confirmed contact to subscribed. The pending contact may be gone
+ * by now (pruneInactiveContacts removes signups that sat unconfirmed), so
+ * a late click on the confirmation link creates the contact instead.
+ */
 export async function activateContact(email: string) {
-  return resend(
-    `/audiences/${audienceId()}/contacts/${encodeURIComponent(email.trim().toLowerCase())}`,
+  const address = email.trim().toLowerCase();
+  const res = await resend(
+    `/audiences/${audienceId()}/contacts/${encodeURIComponent(address)}`,
     "PATCH",
     { unsubscribed: false }
   );
+  if (res.status !== 404) return res;
+  return resend(`/audiences/${audienceId()}/contacts`, "POST", {
+    email: address,
+    unsubscribed: false,
+  });
+}
+
+// Unconfirmed signups get this long to click the link before they are pruned.
+const PRUNE_AFTER_MS = 48 * 60 * 60 * 1000;
+// Safety cap per run; a normal day has a handful.
+const PRUNE_MAX = 300;
+
+/**
+ * Deletes contacts that will never receive the newsletter: signups that
+ * were not confirmed within 48 hours (mostly bot signups) and people who
+ * unsubscribed. Resend counts both against the plan's contact quota and
+ * refuses to send broadcasts once it is full, which cost the sends on
+ * 2026-11-16 and 2026-12-04. The newsletter_contacts table keeps the
+ * history. Deletes go to /contacts/{id}: the audience-scoped delete only
+ * removes the contact from the segment and leaves the quota unchanged.
+ */
+export async function pruneInactiveContacts(): Promise<{ pruned: number; failed: number }> {
+  const stale: string[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await resend(
+      `/audiences/${audienceId()}/contacts?limit=100${after ? `&after=${after}` : ""}`,
+      "GET"
+    );
+    const rows: { id: string; unsubscribed: boolean; created_at: string }[] =
+      page.json?.data ?? [];
+    if (!page.ok || rows.length === 0) break;
+    for (const c of rows) {
+      const age = Date.now() - Date.parse(c.created_at);
+      if (c.unsubscribed && age > PRUNE_AFTER_MS) stale.push(c.id);
+    }
+    if (!page.json?.has_more) break;
+    after = rows[rows.length - 1].id;
+  }
+
+  let pruned = 0;
+  let failed = 0;
+  for (const id of stale.slice(0, PRUNE_MAX)) {
+    const res = await resend(`/contacts/${id}`, "DELETE");
+    if (res.ok) pruned++;
+    else failed++;
+    // Resend allows 10 requests a second.
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return { pruned, failed };
 }
 
 /* ------------------------------------------------------------------ */
