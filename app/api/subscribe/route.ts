@@ -5,6 +5,7 @@ import {
   sendConfirmEmail,
 } from "@/lib/newsletter";
 import { rateLimited, clientIp } from "@/lib/ratelimit";
+import { checkBotId } from "botid/server";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -22,6 +23,12 @@ export async function POST(req: NextRequest) {
 
   // Honeypot: real visitors never fill this hidden field.
   if (body.website) return NextResponse.json({ ok: true });
+
+  // Vercel BotID: signups from automated browsers arrive from a new IP each
+  // time, so the per-IP limit below never sees them.
+  if ((await checkBotId()).isBot) {
+    return NextResponse.json({ ok: false }, { status: 403 });
+  }
 
   // Max 10 signup attempts per IP per hour (each one sends a confirm email).
   if (await rateLimited("subscribe", clientIp(req), 10, 3600)) {
