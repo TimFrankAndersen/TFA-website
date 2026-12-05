@@ -271,6 +271,10 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     console.error("[newsletter] prune failed:", err);
   }
+  // The prune's requests count against Resend's 10-per-second limit. On
+  // 2026-12-05 the broadcast create right after it got a 429 on every
+  // attempt, and so did the alert. Let the window pass first.
+  await new Promise((r) => setTimeout(r, 1200));
 
   // 2. Idempotency: one named broadcast per Copenhagen day. A broadcast that
   // is sent - or on its way there - blocks the day. One that died does not:

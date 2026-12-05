@@ -112,6 +112,8 @@ export async function pruneInactiveContacts(): Promise<{ pruned: number; failed:
     }
     if (!page.json?.has_more) break;
     after = rows[rows.length - 1].id;
+    // Resend allows 10 requests a second; unpaced pages used it all up.
+    await new Promise((r) => setTimeout(r, 150));
   }
 
   let pruned = 0;
