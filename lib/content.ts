@@ -1,5 +1,6 @@
 import fallbackNews from "@/data/news-days.json";
 import fallbackPosts from "@/data/linkedin-posts.json";
+import { pickNewsPages } from "./news-pages";
 
 /** h = headline, p = summary, u = source link (when the page has one). */
 export type Story = { h: string; p: string; u?: string };
@@ -89,6 +90,7 @@ type NotionBlock = {
 };
 type NotionPage = {
   id: string;
+  created_time?: string;
   properties: Record<
     string,
     {
@@ -256,13 +258,15 @@ export async function getNewsDays(
         dbId,
         {
           sorts: [{ property: "Dato", direction: "descending" }],
-          page_size: DAYS_SHOWN,
+          // Room for failed or duplicate pages, which pickNewsPages drops.
+          page_size: DAYS_SHOWN * 3,
         },
         fresh
       );
       const today = copenhagenTodayISO();
+      const pages = pickNewsPages(query.results, DAYS_SHOWN);
       const days = await Promise.all(
-        query.results.map(async (page): Promise<NewsDay | null> => {
+        pages.map(async (page): Promise<NewsDay | null> => {
           const iso = page.properties["Dato"]?.date?.start;
           if (!iso) return null;
           const stories = parseStories(await notionPageBlocks(page.id, fresh));
