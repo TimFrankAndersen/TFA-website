@@ -86,8 +86,10 @@ function renderEmail(
 <div style="margin:0;padding:0;background:#FBF7EF">
   <div style="max-width:600px;margin:0 auto;padding:0 0 36px;">
     <!-- masthead: photo strip, then site-style label + headline -->
-    <img src="${assetBase}/images/newsletter-banner.jpg" width="600" alt="Tim Frank Andersen"
-         style="display:block;width:100%;height:auto" />
+    <!-- height + aspect-ratio keep the slot a thin strip when a mail client
+         fails to load the image (it rendered as a 600x600 box in Apple Mail) -->
+    <img src="${assetBase}/images/newsletter-banner.jpg" width="600" height="150" alt="Tim Frank Andersen"
+         style="display:block;width:100%;height:auto;aspect-ratio:4/1" />
     <div style="padding:26px 24px 0">
       <p style="font-family:${mono};font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#1E4B3A;margin:0 0 12px">
         &#9632;&nbsp; Today in AI &middot; ${dateLabel}
