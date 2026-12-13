@@ -290,7 +290,9 @@ export async function GET(req: NextRequest) {
   // draft can still be sent, so a later call sends it instead of skipping.
   const name = `daily-${copenhagenTodayISO()}`;
   const DEAD_STATUSES = new Set(["canceled", "failed"]);
-  const list = await fetch(`${RESEND_API}/broadcasts`, { headers: headers() }).then((r) => r.json());
+  // Explicit limit: without one Resend returns only 20 from 2027-03-09.
+  // Broadcasts come newest first, so today's is always on the first page.
+  const list = await fetch(`${RESEND_API}/broadcasts?limit=100`, { headers: headers() }).then((r) => r.json());
   const sameName = (list.data ?? []).filter(
     (b: { name?: string }) => b.name === name
   );

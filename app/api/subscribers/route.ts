@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { listAllContacts, type AudienceContact } from "@/lib/newsletter";
 
 /** CSV export of all active newsletter subscribers (dashboard-key protected). */
 export async function GET(req: NextRequest) {
@@ -12,14 +13,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false }, { status: 503 });
   }
 
-  const res = await fetch(
-    `https://api.resend.com/audiences/${audience}/contacts`,
-    { headers: { Authorization: `Bearer ${apiKey}` }, cache: "no-store" }
-  );
-  if (!res.ok) return NextResponse.json({ ok: false }, { status: 502 });
-
-  type Contact = { email: string; unsubscribed: boolean; created_at: string };
-  const contacts: Contact[] = (await res.json()).data ?? [];
+  let contacts: AudienceContact[];
+  try {
+    contacts = await listAllContacts();
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 502 });
+  }
   const rows = contacts
     .filter((c) => !c.unsubscribed)
     .sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))

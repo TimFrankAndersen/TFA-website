@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { db, dbConfigured } from "@/lib/db";
+import { listAllContacts } from "@/lib/newsletter";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -68,16 +69,16 @@ async function newsletter() {
   if (!key || !audience) return null;
   const headers = { Authorization: `Bearer ${key}` };
   try {
-    const [contactsRes, broadcastsRes] = await Promise.all([
-      fetch(`https://api.resend.com/audiences/${audience}/contacts`, { headers, cache: "no-store" }),
-      fetch(`https://api.resend.com/broadcasts`, { headers, cache: "no-store" }),
+    // Explicit limit: without one Resend returns only 20 from 2027-03-09.
+    // Broadcasts come newest first, so one page covers the last 7 editions.
+    const [contacts, broadcastsRes] = await Promise.all([
+      listAllContacts(),
+      fetch(`https://api.resend.com/broadcasts?limit=100`, { headers, cache: "no-store" }),
     ]);
-    const contacts = (await contactsRes.json()).data ?? [];
     const broadcasts = ((await broadcastsRes.json()).data ?? [])
       .filter((b: Row) => String(b.name ?? "").startsWith("daily-"))
       .slice(0, 7);
-    type Contact = { email: string; unsubscribed: boolean; created_at: string };
-    const active = (contacts as Contact[]).filter((c) => !c.unsubscribed);
+    const active = contacts.filter((c) => !c.unsubscribed);
     const last24h = active.filter(
       (c) => Date.now() - new Date(c.created_at).getTime() < 86400e3
     );
@@ -87,7 +88,7 @@ async function newsletter() {
     const newest = [...active]
       .sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at))
       .slice(0, 8);
-    const flagged = (contacts as Contact[]).filter((c) => c.unsubscribed);
+    const flagged = contacts.filter((c) => c.unsubscribed);
     return { total: active.length, flagged, last24h: last24h.length, last14: last14.length, newest, broadcasts };
   } catch {
     return null;
