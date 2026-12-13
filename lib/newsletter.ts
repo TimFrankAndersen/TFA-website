@@ -54,6 +54,43 @@ async function resend(path: string, method: string, body?: unknown) {
   return { ok: res.ok, status: res.status, json: await res.json().catch(() => null) };
 }
 
+export type AudienceContact = {
+  id: string;
+  email: string;
+  unsubscribed: boolean;
+  created_at: string;
+};
+
+/**
+ * Every contact in the audience, fetched page by page. From 2027-03-09
+ * Resend returns only the first 20 contacts when no limit is sent, and
+ * does so without an error, so callers that count or export subscribers
+ * must go through here. Throws if a page fails: a short list would look
+ * like a real subscriber count.
+ */
+export async function listAllContacts(): Promise<AudienceContact[]> {
+  const all: AudienceContact[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await resend(
+      `/audiences/${audienceId()}/contacts?limit=100${after ? `&after=${after}` : ""}`,
+      "GET"
+    );
+    if (page.status === 429) {
+      await new Promise((r) => setTimeout(r, 1000));
+      continue;
+    }
+    if (!page.ok) throw new Error(`Resend contacts list failed: ${page.status}`);
+    const rows: AudienceContact[] = page.json?.data ?? [];
+    all.push(...rows);
+    if (!page.json?.has_more || rows.length === 0) break;
+    after = rows[rows.length - 1].id;
+    // Resend allows 10 requests a second.
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return all;
+}
+
 /** Adds (or re-adds) a contact as unsubscribed until they confirm. */
 export async function addPendingContact(email: string) {
   return resend(`/audiences/${audienceId()}/contacts`, "POST", {

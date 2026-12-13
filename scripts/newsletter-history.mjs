@@ -34,8 +34,18 @@ await sql`CREATE TABLE IF NOT EXISTS newsletter_contacts (
 await sql`CREATE INDEX IF NOT EXISTS newsletter_contacts_unsub_idx ON newsletter_contacts (unsubscribed_at)`;
 console.log("table ok");
 
-// all contacts (no limit = one response with everything)
-const contacts = (await (await fetch(`https://api.resend.com/audiences/${AUDIENCE}/contacts`, { headers: H })).json()).data;
+// all contacts, page by page (without a limit Resend returns only 20 from 2027-03-09)
+const contacts = [];
+for (let cursor = null; ; ) {
+  const res = await fetch(`https://api.resend.com/audiences/${AUDIENCE}/contacts?limit=100${cursor ? `&after=${cursor}` : ""}`, { headers: H });
+  if (res.status === 429) { await sleep(2000); continue; }
+  if (!res.ok) throw new Error(`contacts: ${res.status}`);
+  const page = await res.json();
+  contacts.push(...page.data);
+  if (!page.has_more || !page.data.length) break;
+  cursor = page.data.at(-1).id;
+  await sleep(550);
+}
 console.log("contacts:", contacts.length);
 
 // every newsletter edition each address received, from the email log
